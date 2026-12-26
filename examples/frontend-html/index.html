@@ -402,25 +402,25 @@
   <div class="container">
     <header>
       <h1>MaarifX API Demo</h1>
-      <p>Yapay zeka destekli soru cozme platformu - API test araci</p>
+      <p>Yapay zeka destekli soru çözme platformu, API deneme sayfası</p>
     </header>
 
     <div class="warning-banner">
-      <strong>UYARI:</strong> Bu sayfa yalnizca demo/egitim amaçlidir.
-      Uretim ortaminda API anahtarlari asla frontend kodunda bulunmamalidir.
-      Gercek uygulamalarda API cagrilari her zaman backend uzerinden yapilmalidir.
+      <strong>UYARI:</strong> Bu sayfa yalnızca deneme içindir.
+      Üretimde API anahtarı asla tarayıcı koduna konmaz.
+      Çağrıları kendi sunucunuzdan yapın (bkz. examples/yerinde-defter).
     </div>
 
     <div class="form-section">
       <h2>Ayarlar</h2>
 
       <div class="form-group">
-        <label>API Anahtari</label>
+        <label>API anahtarı</label>
         <input type="password" id="apiKey" placeholder="mfx_req_... veya mfx_auth_..." />
       </div>
 
       <div class="form-group">
-        <label>Alt Kullanici Tokeni (auth-bazli API icin, opsiyonel)</label>
+        <label>Alt kullanıcı jetonu (yalnız mfx_auth_ anahtarda)</label>
         <input type="text" id="subUserToken" placeholder="usr_..." />
       </div>
 
@@ -436,7 +436,7 @@
       <div class="form-group">
         <div class="file-upload" id="fileUpload">
           <div class="file-upload-icon">&#128247;</div>
-          <div class="file-upload-text">Soru gorselini secin veya surukleyip birakin</div>
+          <div class="file-upload-text">Soru görselini seçin ya da sürükleyin</div>
           <div class="file-upload-name" id="fileName"></div>
           <input type="file" id="imageInput" accept="image/*" />
           <img class="image-preview" id="imagePreview" alt="" />
@@ -444,8 +444,13 @@
       </div>
 
       <div class="form-group">
-        <label>Ek Metin (opsiyonel)</label>
-        <textarea id="textInput" placeholder="Ek yonerge veya soru metni..."></textarea>
+        <label>Ek metin (isteğe bağlı)</label>
+        <textarea id="textInput" placeholder="Ek yönerge ya da soru metni…"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="classSelect">Sınıf (çizimde zorunlu)</label>
+        <select id="classSelect"><option>TYT</option><option>AYT</option><option>TYT/AYT</option><option>10</option><option>9</option><option>8</option></select>
       </div>
 
       <div class="form-row">
@@ -454,35 +459,35 @@
             <input type="checkbox" id="drawOnImage" />
             <span class="toggle-slider"></span>
           </label>
-          <span class="toggle-label">Gorsel uzerine ciz</span>
+          <span class="toggle-label">Görsel üzerine çiz</span>
         </div>
         <div class="form-group">
           <label for="modelSelect">Model</label>
           <select id="modelSelect" disabled>
-            <option value="3.0" selected>3.0 (varsayilan)</option>
-            <option value="3.0-max">3.0-max - Derin cozumleme</option>
+            <option value="3.0" selected>3.0 (varsayılan)</option>
+            <option value="3.0-max">3.0-max - Derin çözümleme</option>
           </select>
         </div>
       </div>
 
-      <button class="btn btn-primary" id="solveBtn" disabled>Soruyu Coz</button>
+      <button class="btn btn-primary" id="solveBtn" disabled>Soruyu çöz</button>
     </div>
 
     <div class="result-section" id="resultSection">
       <div class="result-header">
-        <h2>Sonuc</h2>
+        <h2>Sonuç</h2>
         <div class="status-badge streaming" id="statusBadge">Bekleniyor</div>
       </div>
 
       <div class="status-message" id="statusMessage"></div>
 
       <div class="thinking-block" id="thinkingBlock">
-        <div class="thinking-label">Dusunme Sureci</div>
+        <div class="thinking-label">Düşünme süreci</div>
         <div id="thinkingText"></div>
       </div>
 
       <div class="output-text" id="outputText"></div>
-      <iframe class="output-iframe" id="outputIframe"></iframe>
+      <iframe class="output-iframe" id="outputIframe" allow="autoplay; fullscreen" title="Çözüm"></iframe>
 
       <div class="usage-info" id="usageInfo" style="display: none;">
         <div>Input: <span id="inputTokens">-</span> token</div>
@@ -610,6 +615,7 @@
       formData.append('stream', 'true');
       formData.append('draw_on_image', drawOnImage ? 'true' : 'false');
       formData.append('model', modelSelect.value);
+      formData.append('classLevel', document.getElementById('classSelect').value);
 
       const text = textInput.value.trim();
       if (text) formData.append('text', text);
@@ -673,7 +679,7 @@
         outputIframe.style.display = 'none';
       } finally {
         solveBtn.disabled = false;
-        solveBtn.textContent = 'Soruyu Coz';
+        solveBtn.textContent = 'Soruyu çöz';
       }
     });
 
@@ -688,12 +694,20 @@
       switch (eventType) {
         case 'accepted':
           requestIdEl.textContent = data.requestId || '-';
-          statusMessage.textContent = 'Istek kabul edildi, isleniyor...';
+          statusMessage.textContent = 'İstek kabul edildi, işleniyor…';
           statusMessage.style.display = 'block';
+          if (drawOnImage && data.live_url) {   // çözümün bitmesini beklemeden çizilirken izle
+            outputText.style.display = 'none';
+            outputIframe.style.display = 'block';
+            outputIframe.src = data.live_url;
+          }
           break;
 
         case 'status':
-          if (data.message === 'classifying' && data.subject) {
+          if (data.message === 'progress') {
+            statusMessage.textContent = `Hazırlanıyor %${Math.round(data.percent || 0)}`;
+            statusMessage.style.display = 'block';
+          } else if (data.message === 'classifying' && data.subject) {
             statusMessage.textContent = `Konu: ${data.subject}`;
             statusMessage.style.display = 'block';
           } else if (data.message === 'rendering') {
@@ -729,11 +743,13 @@
           statusMessage.style.display = 'none';
 
           if (drawOnImage && data.view_url) {
-            // Gorsel uzerine cizim: iframe ile goster
+            // Görsel üzerine çizim: iframe ile goster
             outputText.style.display = 'none';
             outputIframe.style.display = 'block';
-            outputIframe.src = data.view_url;
+            if (!outputIframe.src.includes(data.requestId)) outputIframe.src = data.view_url;   // canlı izleme açıksa bölme
           } else if (data.text) {
+            outputIframe.style.display = 'none';
+            outputText.style.display = 'block';
             outputText.textContent = data.text;
           }
 

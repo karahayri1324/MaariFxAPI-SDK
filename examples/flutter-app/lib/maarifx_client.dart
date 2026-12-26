@@ -14,6 +14,16 @@ class MaarifXClient {
     this.subUserToken,
   });
 
+  /// Class levels accepted by the server.
+  static const classLevels = ['8', '9', '10', 'TYT', 'AYT', 'TYT/AYT'];
+
+  static void _checkClassLevel(bool drawOnImage, String? classLevel) {
+    if ((drawOnImage && classLevel == null) ||
+        (classLevel != null && !classLevels.contains(classLevel))) {
+      throw MaarifXException('classLevel must be one of ${classLevels.join(', ')}', 400);
+    }
+  }
+
   Map<String, String> get _headers => {
         'X-API-Key': apiKey,
         if (subUserToken != null) 'X-Sub-User-Token': subUserToken!,
@@ -28,9 +38,7 @@ class MaarifXClient {
     String? classLevel,
     String? userToken,
   }) async {
-    if (drawOnImage && (classLevel == null || !['7', '8', '9', '10', '11'].contains(classLevel))) {
-      throw MaarifXException('classLevel (7-11) is required when drawOnImage=true', 400);
-    }
+    _checkClassLevel(drawOnImage, classLevel);
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/v1/solve'));
     request.headers.addAll(_headers);
     if (userToken != null) request.headers['X-Sub-User-Token'] = userToken;
@@ -53,6 +61,46 @@ class MaarifXClient {
     return SolveResult.fromJson(jsonDecode(response.body));
   }
 
+  /// Send a question and return immediately (HTTP 202). Open [SolveResult.liveUrl]
+  /// in a WebView to watch the solution while it is being drawn.
+  Future<SolveResult> start({
+    required File image,
+    required String classLevel,
+    String? text,
+    String? userToken,
+  }) async {
+    _checkClassLevel(true, classLevel);
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/v1/solve'));
+    request.headers.addAll(_headers);
+    if (userToken != null) request.headers['X-Sub-User-Token'] = userToken;
+    request.files.add(await http.MultipartFile.fromPath('image', image.path));
+    request.fields.addAll({
+      'draw_on_image': 'true',
+      'async': 'true',
+      'classLevel': classLevel,
+      if (text != null) 'text': text,
+    });
+    final response = await http.Response.fromStream(await request.send());
+    final body = jsonDecode(response.body);
+    if (response.statusCode != 202) {
+      throw MaarifXException(body['error'] ?? 'Unknown error', response.statusCode);
+    }
+    return SolveResult.fromJson(body);
+  }
+
+  /// Status and result of a question sent with [start].
+  Future<SolveResult> getSolve(String requestId) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/v1/solve/${Uri.encodeComponent(requestId)}'),
+      headers: _headers,
+    );
+    final body = jsonDecode(response.body);
+    if (response.statusCode != 200) {
+      throw MaarifXException(body['error'] ?? 'Unknown error', response.statusCode);
+    }
+    return SolveResult.fromJson(body);
+  }
+
   /// Solve a question with SSE streaming - yields events as they arrive.
   Stream<SSEEvent> solveStream({
     required File image,
@@ -62,9 +110,7 @@ class MaarifXClient {
     String? classLevel,
     String? userToken,
   }) async* {
-    if (drawOnImage && (classLevel == null || !['7', '8', '9', '10', '11'].contains(classLevel))) {
-      throw MaarifXException('classLevel (7-11) is required when drawOnImage=true', 400);
-    }
+    _checkClassLevel(drawOnImage, classLevel);
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/v1/solve'));
     request.headers.addAll(_headers);
     if (userToken != null) request.headers['X-Sub-User-Token'] = userToken;
@@ -167,6 +213,12 @@ class SolveResult {
   final String status;
   final String? text;
   final String? viewUrl;
+
+  /// Player that shows the solution while it is being drawn.
+  final String? liveUrl;
+
+  /// False when the question needed no drawing; the answer is then in [text].
+  final bool? drawn;
   final int inputTokens;
   final int outputTokens;
 
@@ -175,6 +227,8 @@ class SolveResult {
     required this.status,
     this.text,
     this.viewUrl,
+    this.liveUrl,
+    this.drawn,
     required this.inputTokens,
     required this.outputTokens,
   });
@@ -185,6 +239,8 @@ class SolveResult {
       status: json['status'] ?? 'completed',
       text: json['text'],
       viewUrl: json['view_url'],
+      liveUrl: json['live_url'],
+      drawn: json['drawn'],
       inputTokens: json['usage']?['input_tokens'] ?? 0,
       outputTokens: json['usage']?['output_tokens'] ?? 0,
     );
@@ -201,6 +257,8 @@ class SSEEvent {
   String? get message => data['message'] as String?;
   String? get requestId => data['requestId'] as String?;
   String? get viewUrl => data['view_url'] as String?;
+  String? get liveUrl => data['live_url'] as String?;
+  String? get text => data['text'] as String?;
   Map<String, dynamic>? get usage => data['usage'] as Map<String, dynamic>?;
 }
 

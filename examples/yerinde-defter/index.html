@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Defterim</title>
+<style>
+  :root { --yazi: #26303f; --soluk: #66728a; --cizgi: #dde3ec; --ana: #2f62d9; }
+  * { box-sizing: border-box; } body { margin: 0; background: #eef1f5; color: var(--yazi); font: 16px/1.55 system-ui, sans-serif; }
+  .ust { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--cizgi); }
+  .ust strong { margin-right: auto; }
+  button, select, .dosya { min-height: 40px; padding: 0 14px; border: 1px solid var(--cizgi); border-radius: 8px; background: #fff; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
+  .dosya:focus-within, button:focus-visible, select:focus-visible { outline: 2px solid var(--ana); outline-offset: 1px; } .dosya input { position: absolute; opacity: 0; width: 1px; }
+  .sayfa { max-width: 1160px; min-height: 90vh; margin: 24px auto; padding: 32px 40px; background: #fff; } .sayfa h1 { margin: 0 0 4px; font-size: 26px; } .sayfa > [contenteditable] { min-height: 1.6em; outline: 0; max-width: 62ch; }
+  .soru { margin: 18px 0; width: 440px; max-width: 100%; } .soru > img { display: block; width: 100%; } .soru .ana { margin-top: 8px; background: var(--ana); border-color: var(--ana); color: #fff; }
+  [hidden] { display: none !important; }
+  .not { display: block; max-width: 100%; margin: 12px 0; } .bos { color: var(--soluk); }
+  @media (max-width: 640px) { .sayfa { margin: 0; padding: 20px 16px; } }
+</style>
+</head>
+<body>
+<div class="ust"><strong>Defterim</strong>
+  <label>Sınıf <select id="sinif"><option>TYT</option><option>AYT</option><option>10</option><option>9</option><option>8</option></select></label>
+  <label class="dosya">Soru ekle<input type="file" id="dosya" accept="image/*"></label></div>
+<main class="sayfa" id="sayfa"><h1 contenteditable>Bugünkü sorular</h1><p contenteditable>Buraya kendi notunu yaz. Soru eklemek için bir fotoğraf seç ya da yapıştır (Ctrl+V).</p><p class="bos" id="bos">Henüz soru yok.</p></main>
+<script src="/maarifx-yerinde.js"></script>
+<script>
+  const sayfa = document.getElementById('sayfa'), TABAN = '__TABAN__';
+  function soruEkle(dosya) {
+    if (!dosya || !dosya.type.startsWith('image/')) return;
+    document.getElementById('bos')?.remove();
+    const blok = document.createElement('div'), img = new Image(), dugme = document.createElement('button');
+    blok.className = 'soru'; img.src = URL.createObjectURL(dosya); img.alt = 'Soru'; dugme.className = 'ana'; dugme.textContent = 'Burada çöz'; blok.append(img, dugme); sayfa.append(blok);
+    let cozum = null;
+    dugme.onclick = () => {
+      dugme.hidden = true;
+      // Bütün iş bu çağrı: çözüm img'nin üstünde çizilir, notlar sayfadaki boş yere yazılır.
+      cozum = MaarifXYerinde.coz({ hedef: img, istek: '/api/coz', sinif: document.getElementById('sinif').value, taban: TABAN });
+      cozum.on('bitti', () => { if (blok.querySelector('.ekle')) return; const b = document.createElement('button'); b.className = 'ekle'; b.textContent = 'Çözümü deftere ekle'; blok.append(b);
+        b.onclick = async () => { const L = [await cozum.gorsel('soru+isaret')]; if (cozum.duzen.tahta) L.push(await cozum.gorsel('tahta')); cozum.kapat(); b.remove(); img.src = URL.createObjectURL(L[0]); if (L[1]) { const n = new Image(); n.className = 'not'; n.src = URL.createObjectURL(L[1]); n.alt = 'Çözüm notları'; n.width = 440; blok.append(n); } }; });
+      cozum.on('kapandi', () => { dugme.hidden = false; });
+    };
+  }
+  document.getElementById('dosya').onchange = e => { soruEkle(e.target.files[0]); e.target.value = ''; };
+  document.addEventListener('paste', e => { const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); soruEkle(f); } });
+</script>
+</body>
+</html>

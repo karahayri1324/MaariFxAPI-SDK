@@ -1,0 +1,11 @@
+{
+  "name": "maarifx-yerinde",
+  "version": "2.0.0",
+  "description": "MaarifX çözümünü sayfadaki sorunun üstünde çizer",
+  "license": "MIT",
+  "repository": "github:karahayri1324/MaariFxAPI-SDK",
+  "main": "maarifx-yerinde.js",
+  "types": "maarifx-yerinde.d.ts",
+  "exports": { ".": { "types": "./maarifx-yerinde.d.ts", "import": "./maarifx-yerinde.mjs", "default": "./maarifx-yerinde.js" } },
+  "files": ["maarifx-yerinde.js", "maarifx-yerinde.mjs", "maarifx-yerinde.d.ts"]
+}

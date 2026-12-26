@@ -4,17 +4,17 @@ build-backend = "hatchling.build"
 
 [project]
 name = "maarifx"
-version = "0.1.0"
-description = "Python SDK for the MaariFx physics problem-solving API"
+version = "2.0.0"
+description = "MaarifX soru çözme API'si için Python SDK"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 authors = [
-    { name = "MaariFx" },
+    { name = "MaarifX" },
 ]
-keywords = ["maarifx", "physics", "ai", "education"]
+keywords = ["maarifx", "education", "ai", "question-solving"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -31,6 +31,7 @@ dependencies = [
 ]
 
 [project.urls]
+Repository = "https://github.com/karahayri1324/MaariFxAPI-SDK"
 Homepage = "https://api2.ogretimsayfam.com"
 
 [tool.hatch.build.targets.wheel]

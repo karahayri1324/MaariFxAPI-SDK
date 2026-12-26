@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+dist/
+build/
+node_modules/
+.env
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+users.json
+distributor.db

@@ -1,53 +1,35 @@
-"""Asynchronous MaariFx client."""
+"""Async MaarifX istemcisi."""
 
 from __future__ import annotations
 
 import os
-from pathlib import Path
-from typing import IO, AsyncIterator, Optional, Union
+from typing import Any, AsyncIterator, List, Optional
 
 import httpx
 
-from .client import ImageInput, _check_status, _DEFAULT_BASE_URL, _DEFAULT_TIMEOUT, _guess_content_type
-from .exceptions import (
-    AuthenticationError,
-    MaarifXError,
-    TimeoutError,
-    ValidationError,
-)
+from ._ortak import DEFAULT_BASE_URL, DEFAULT_TIMEOUT, VALID_CLASS_LEVELS, ImageInput, raise_for_status, seg, solve_request
+from .exceptions import AuthenticationError, MaarifXError, TimeoutError
 from .models import SolveResult, StreamEvent, SubUser, UsageStats, ViewResult
 from .streaming import aiter_sse
 
-VALID_CLASS_LEVELS = ("7", "8", "9", "10", "11")
-
 
 class AsyncMaarifX:
-    """Asynchronous client for the MaariFx API.
+    """Async istemci.
 
     Args:
-        api_key: Your MaariFx API key.  Falls back to the ``MAARIFX_API_KEY``
-            environment variable when *None*.
-        base_url: API base URL.
-        timeout: Default request timeout in seconds.
+        api_key: API anahtarı; verilmezse ``MAARIFX_API_KEY`` ortam değişkeni.
+        base_url: API adresi.
+        timeout: İstek zaman aşımı (sn).
     """
 
-    def __init__(
-        self,
-        api_key: str | None = None,
-        base_url: str = _DEFAULT_BASE_URL,
-        timeout: float = _DEFAULT_TIMEOUT,
-    ) -> None:
+    VALID_CLASS_LEVELS = VALID_CLASS_LEVELS
+
+    def __init__(self, api_key: Optional[str] = None, base_url: str = DEFAULT_BASE_URL, timeout: float = DEFAULT_TIMEOUT) -> None:
         self.api_key = api_key or os.environ.get("MAARIFX_API_KEY", "")
         if not self.api_key:
-            raise AuthenticationError(
-                "API key is required. Pass api_key= or set MAARIFX_API_KEY."
-            )
+            raise AuthenticationError("API anahtarı gerekli: api_key verin ya da MAARIFX_API_KEY tanımlayın.")
         self.base_url = base_url.rstrip("/")
-        self._client = httpx.AsyncClient(
-            base_url=self.base_url,
-            timeout=timeout,
-            headers={"X-API-Key": self.api_key},
-        )
+        self._client = httpx.AsyncClient(base_url=self.base_url, timeout=timeout, headers={"X-API-Key": self.api_key})
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -58,55 +40,7 @@ class AsyncMaarifX:
     async def __aexit__(self, *exc: object) -> None:
         await self.close()
 
-    @staticmethod
-    def _prepare_image(
-        image: ImageInput,
-    ) -> tuple[str, bytes, str]:
-        if isinstance(image, (str, Path)):
-            path = Path(image)
-            return (
-                path.name,
-                path.read_bytes(),
-                _guess_content_type(path.name),
-            )
-        if isinstance(image, bytes):
-            return ("image.png", image, "image/png")
-        name = getattr(image, "name", "image.png")
-        if isinstance(name, (str, Path)):
-            name = Path(name).name
-        else:
-            name = "image.png"
-        return (name, image.read(), _guess_content_type(name))
-
-    def _build_solve_files(
-        self,
-        image: ImageInput,
-        text: str,
-        draw_on_image: bool,
-        detail_level: int,
-        class_level: Optional[str],
-        stream: bool,
-    ) -> dict:
-        if draw_on_image and not class_level:
-            raise ValidationError(
-                f"class_level is required when draw_on_image=True. "
-                f"Must be one of {VALID_CLASS_LEVELS}."
-            )
-        if class_level and str(class_level) not in VALID_CLASS_LEVELS:
-            raise ValidationError(
-                f"class_level must be one of {VALID_CLASS_LEVELS}, got '{class_level}'"
-            )
-        filename, data, ct = self._prepare_image(image)
-        files: dict = {
-            "image": (filename, data, ct),
-            "text": (None, text),
-            "draw_on_image": (None, str(draw_on_image).lower()),
-            "detail_level": (None, str(detail_level)),
-            "stream": (None, str(stream).lower()),
-        }
-        if class_level is not None:
-            files["classLevel"] = (None, str(class_level))
-        return files
+    # ── Soru çözme ──
 
     async def solve(
         self,
@@ -116,30 +50,47 @@ class AsyncMaarifX:
         draw_on_image: bool = True,
         class_level: Optional[str] = None,
         detail_level: int = 3,
+        model: Optional[str] = None,
+        samimiyet: Optional[int] = None,
+        student_intro: Optional[str] = None,
         sub_user_token: Optional[str] = None,
     ) -> SolveResult:
-        """Send an image for solving and return the complete result.
+        """Soruyu gönderir, çözüm bitince döner (en çok 180 sn).
 
         Args:
-            image: Image as a file path, raw bytes, or file-like object.
-            text: Optional question or context.
-            draw_on_image: Whether to draw annotations on the image.
-            class_level: Grade level ("7"-"11"). Required when draw_on_image=True.
-            detail_level: Detail level (1-5).
-            sub_user_token: Sub-user token for auth-based billing.
+            image: Dosya yolu, bayt ya da dosya nesnesi.
+            text: Ek yönerge.
+            draw_on_image: True ise çözüm çizimli ve sesli oynatılır (view_url, inline_url).
+            class_level: "8", "9", "10", "TYT", "AYT", "TYT/AYT". Çizimde zorunlu.
+            detail_level: Ayrıntı (1-5).
+            model: "3.0" ya da "3.0-max".
+            samimiyet: Öğretmenin üslubu (1 resmî … 4 çok samimi).
+            student_intro: Öğrencinin kısa tanıtımı.
+            sub_user_token: Auth bazlı anahtarda alt kullanıcı jetonu.
         """
-        files = self._build_solve_files(
-            image, text, draw_on_image, detail_level, class_level, stream=False
-        )
-        headers: dict[str, str] = {}
-        if sub_user_token:
-            headers["X-Sub-User-Token"] = sub_user_token
+        args = solve_request(image, text, draw_on_image=draw_on_image, class_level=class_level, detail_level=detail_level, model=model, samimiyet=samimiyet, student_intro=student_intro, sub_user_token=sub_user_token)
+        return SolveResult.model_validate(await self._json("POST", "/v1/solve", **args))
 
-        response = await self._request_raw(
-            "POST", "/v1/solve", files=files, headers=headers
-        )
-        body = response.json()
-        return SolveResult.model_validate(body)
+    async def start(
+        self,
+        image: ImageInput,
+        text: str = "",
+        *,
+        draw_on_image: bool = True,
+        class_level: Optional[str] = None,
+        detail_level: int = 3,
+        model: Optional[str] = None,
+        samimiyet: Optional[int] = None,
+        student_intro: Optional[str] = None,
+        sub_user_token: Optional[str] = None,
+    ) -> SolveResult:
+        """Soruyu gönderir ve HEMEN döner. Dönen inline_url / live_url ile çözüm çizilirken izlenir."""
+        args = solve_request(image, text, draw_on_image=draw_on_image, class_level=class_level, detail_level=detail_level, model=model, samimiyet=samimiyet, student_intro=student_intro, sub_user_token=sub_user_token, background=True)
+        return SolveResult.model_validate(await self._json("POST", "/v1/solve", **args))
+
+    async def get_solve(self, request_id: str) -> SolveResult:
+        """start() ile gönderilen isteğin durumu ve sonucu."""
+        return SolveResult.model_validate(await self._json("GET", f"/v1/solve/{seg(request_id)}"))
 
     async def solve_stream(
         self,
@@ -149,70 +100,61 @@ class AsyncMaarifX:
         draw_on_image: bool = True,
         class_level: Optional[str] = None,
         detail_level: int = 3,
+        model: Optional[str] = None,
+        samimiyet: Optional[int] = None,
+        student_intro: Optional[str] = None,
         sub_user_token: Optional[str] = None,
     ) -> AsyncIterator[StreamEvent]:
-        """Send an image for solving and stream events as they arrive."""
-        files = self._build_solve_files(
-            image, text, draw_on_image, detail_level, class_level, stream=True
-        )
-        headers: dict[str, str] = {}
-        if sub_user_token:
-            headers["X-Sub-User-Token"] = sub_user_token
+        """Soruyu gönderir, olayları geldikçe verir (metin çözümde token token)."""
+        args = solve_request(image, text, draw_on_image=draw_on_image, class_level=class_level, detail_level=detail_level, model=model, samimiyet=samimiyet, student_intro=student_intro, sub_user_token=sub_user_token, stream=True)
+        try:
+            async with self._client.stream("POST", "/v1/solve", **args) as response:
+                if not response.is_success:
+                    await response.aread()  # gövde okunmadan hata metni ayrıştırılamaz
+                    raise_for_status(response)
+                async for event in aiter_sse(response):
+                    yield event
+        except httpx.TimeoutException as exc:
+            raise TimeoutError(str(exc) or "Zaman aşımı") from exc
+        except httpx.HTTPError as exc:
+            raise MaarifXError(f"Bağlantı hatası: {exc}") from exc
 
-        async with self._client.stream(
-            "POST", "/v1/solve", files=files, headers=headers
-        ) as response:
-            _check_status(response)
-            async for event in aiter_sse(response):
-                yield event
+    # ── Alt kullanıcılar (auth bazlı anahtar) ──
 
-    async def register_user(
-        self,
-        external_id: str,
-        display_name: Optional[str] = None,
-        email: Optional[str] = None,
-    ) -> SubUser:
-        payload: dict = {"external_id": external_id}
-        if display_name is not None:
-            payload["display_name"] = display_name
-        if email is not None:
-            payload["email"] = email
-        resp = await self._request("POST", "/v1/users/register", json=payload)
-        return SubUser.model_validate(resp)
+    async def register_user(self, external_id: str, display_name: Optional[str] = None, email: Optional[str] = None) -> SubUser:
+        """Alt kullanıcı açar. Dönen token bir daha gösterilmez."""
+        govde = {"external_id": external_id, "display_name": display_name, "email": email}
+        return SubUser.model_validate(await self._json("POST", "/v1/users/register", json={k: v for k, v in govde.items() if v is not None}))
 
     async def verify_user(self, token: str) -> dict:
-        return await self._request(
-            "POST", "/v1/users/verify", json={"token": token}
-        )
+        """Alt kullanıcı jetonunu doğrular."""
+        return await self._json("POST", "/v1/users/verify", json={"token": token})
 
-    async def list_users(self) -> list[SubUser]:
-        resp = await self._request("GET", "/v1/users")
-        users = resp.get("sub_users", resp.get("users", []))
-        return [SubUser.model_validate(u) for u in users]
+    async def list_users(self) -> List[SubUser]:
+        """Alt kullanıcıları listeler."""
+        veri = await self._json("GET", "/v1/users")
+        return [SubUser.model_validate({"sub_user_id": u.get("id", ""), **u}) for u in veri.get("sub_users", [])]
 
     async def delete_user(self, external_id: str) -> dict:
-        return await self._request("DELETE", f"/v1/users/{external_id}")
+        """Alt kullanıcıyı kapatır."""
+        return await self._json("DELETE", f"/v1/users/{seg(external_id)}")
+
+    # ── Kullanım ve izleme ──
 
     async def get_usage(self) -> UsageStats:
-        resp = await self._request("GET", "/v1/usage")
-        return UsageStats.model_validate(resp)
+        """Bugünkü ve bu ayki kullanım, sınırlar, bakiye."""
+        return UsageStats.model_validate(await self._json("GET", "/v1/usage"))
 
     async def get_view_url(self, request_id: str) -> ViewResult:
-        resp = await self._request("GET", f"/v1/view/{request_id}")
-        return ViewResult.model_validate(resp)
+        """İzleme adreslerini yeniler (adresler 1 saat geçerlidir)."""
+        return ViewResult.model_validate(await self._json("GET", f"/v1/view/{seg(request_id)}"))
 
-    async def _request(self, method: str, path: str, **kwargs) -> dict:
-        resp = await self._request_raw(method, path, **kwargs)
-        return resp.json()
-
-    async def _request_raw(
-        self, method: str, path: str, **kwargs
-    ) -> httpx.Response:
+    async def _json(self, method: str, path: str, **kwargs: Any) -> Any:
         try:
             response = await self._client.request(method, path, **kwargs)
         except httpx.TimeoutException as exc:
-            raise TimeoutError(str(exc)) from exc
+            raise TimeoutError(str(exc) or "Zaman aşımı") from exc
         except httpx.HTTPError as exc:
-            raise MaarifXError(f"HTTP error: {exc}") from exc
-        _check_status(response)
-        return response
+            raise MaarifXError(f"Bağlantı hatası: {exc}") from exc
+        raise_for_status(response)
+        return response.json()

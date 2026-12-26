@@ -1,3 +1,3 @@
 flask>=3.0
-maarifx>=0.1.0
 python-dotenv>=1.0
+maarifx @ git+https://github.com/karahayri1324/MaariFxAPI-SDK.git#subdirectory=sdk/python

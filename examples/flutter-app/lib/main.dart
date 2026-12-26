@@ -203,7 +203,7 @@ class _SolvePageState extends State<SolvePage> {
                 labelText: 'Class Level',
                 border: OutlineInputBorder(),
               ),
-              items: ['7', '8', '9', '10', '11']
+              items: MaarifXClient.classLevels
                   .map((v) => DropdownMenuItem(value: v, child: Text('$v. Sinif')))
                   .toList(),
               onChanged: (v) => setState(() => _classLevel = v!),

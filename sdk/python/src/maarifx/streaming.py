@@ -1,91 +1,46 @@
-"""SSE (Server-Sent Events) parser for streaming responses."""
+"""SSE (Server-Sent Events) ayrıştırıcı."""
 
 from __future__ import annotations
 
 import json
-from typing import AsyncIterator, Iterator
+from typing import AsyncIterator, Iterator, List, Optional
 
 import httpx
 
-from .models import StreamEvent, Usage
+from .models import StreamEvent
 
 
-def _parse_event(event_type: str, data: str) -> StreamEvent | None:
-    """Parse raw SSE fields into a StreamEvent."""
-    if not data:
-        return None
+class _Parser:
+    def __init__(self) -> None:
+        self.event = ""
+        self.data: List[str] = []
 
-    try:
-        payload = json.loads(data)
-    except json.JSONDecodeError:
-        # Plain-text data -- treat as token content.
-        return StreamEvent(type=event_type or "token", token=data)
-
-    usage_raw = payload.get("usage")
-    usage = Usage(**usage_raw) if isinstance(usage_raw, dict) else None
-
-    return StreamEvent(
-        type=event_type or payload.get("type", "unknown"),
-        token=payload.get("token"),
-        text=payload.get("text"),
-        view_url=payload.get("view_url"),
-        request_id=payload.get("requestId"),
-        message=payload.get("message"),
-        usage=usage,
-    )
+    def feed(self, line: str) -> Optional[StreamEvent]:
+        if line.startswith("event:"):
+            self.event = line[6:].strip()
+        elif line.startswith("data:"):
+            self.data.append(line[5:].strip())
+        elif not line.strip() and self.data:
+            ad, veri, self.event, self.data = self.event, "\n".join(self.data), "", []
+            try:
+                yuk = json.loads(veri)
+            except ValueError:
+                return StreamEvent(type=ad or "token", token=veri)
+            return StreamEvent.model_validate({**yuk, "type": ad or yuk.get("type", "unknown")})
+        return None  # ':' ile başlayan kalp atışı satırları yok sayılır
 
 
 def iter_sse(response: httpx.Response) -> Iterator[StreamEvent]:
-    """Iterate over SSE events from a synchronous httpx streaming response.
-
-    Yields ``StreamEvent`` objects as they arrive.
-    """
-    event_type = ""
-    data_lines: list[str] = []
-
-    for raw_line in response.iter_lines():
-        line = raw_line.rstrip("\n").rstrip("\r")
-
-        if not line:
-            # Blank line signals end of an event block.
-            if data_lines:
-                data = "\n".join(data_lines)
-                event = _parse_event(event_type, data)
-                if event is not None:
-                    yield event
-            event_type = ""
-            data_lines = []
-            continue
-
-        if line.startswith("event:"):
-            event_type = line[len("event:"):].strip()
-        elif line.startswith("data:"):
-            data_lines.append(line[len("data:"):].strip())
-        # Ignore comments (lines starting with ':') and other fields.
+    p = _Parser()
+    for line in response.iter_lines():
+        e = p.feed(line)
+        if e is not None:
+            yield e
 
 
 async def aiter_sse(response: httpx.Response) -> AsyncIterator[StreamEvent]:
-    """Iterate over SSE events from an asynchronous httpx streaming response.
-
-    Yields ``StreamEvent`` objects as they arrive.
-    """
-    event_type = ""
-    data_lines: list[str] = []
-
-    async for raw_line in response.aiter_lines():
-        line = raw_line.rstrip("\n").rstrip("\r")
-
-        if not line:
-            if data_lines:
-                data = "\n".join(data_lines)
-                event = _parse_event(event_type, data)
-                if event is not None:
-                    yield event
-            event_type = ""
-            data_lines = []
-            continue
-
-        if line.startswith("event:"):
-            event_type = line[len("event:"):].strip()
-        elif line.startswith("data:"):
-            data_lines.append(line[len("data:"):].strip())
+    p = _Parser()
+    async for line in response.aiter_lines():
+        e = p.feed(line)
+        if e is not None:
+            yield e
