@@ -37,7 +37,7 @@ class _SolvePageState extends State<SolvePage> {
   final _picker = ImagePicker();
 
   File? _selectedImage;
-  bool _drawOnImage = false;
+  bool _drawOnImage = true;
   String _classLevel = '9';
   bool _isLoading = false;
   String _status = '';

@@ -20,7 +20,7 @@ Soru fotoğrafını gönderin; MaarifX soruyu çözer, çözümü fotoğrafın �
 |---|---|---|
 | **Yerinde** | `inline_url` + `maarifx-yerinde.js` | Kendi sayfanızdaki sorunun üstüne çizilir, notlar boş yere yazılır |
 | **Tam ekran** | `live_url` (çözülürken), `view_url` (bitince) | MaarifX oynatıcısı; iframe ya da WebView içinde açın |
-| **Metin** | `draw_on_image=false` | Düz metin, istenirse token token |
+| **Metin** | `draw_on_image=false` | Düz metin, istenirse token token. **Şu an kapalı**, `502` döner |
 
 ## Yerinde çözüm
 
@@ -108,9 +108,9 @@ is_ = client.start("soru.png", class_level="TYT")     # hemen döner
 print(is_.inline_url)                                 # tarayıcıya verin
 print(client.get_solve(is_.request_id).status)        # processing, completed, failed
 
-for olay in client.solve_stream("soru.png", draw_on_image=False):
-    if olay.type == "token":
-        print(olay.token, end="")
+for olay in client.solve_stream("soru.png", class_level="TYT"):   # ilerlemeyi izle
+    if olay.type == "complete":
+        print(olay.view_url)
 ```
 
 `AsyncMaarifX` aynı yöntemleri `await` ile sunar. Hatalar `MaarifXError`'dan türer: `ValidationError`, `AuthenticationError`, `InsufficientBalanceError`, `PermissionDeniedError`, `NotFoundError`, `ConflictError`, `RateLimitError`, `ProcessingError`, `TimeoutError`.
@@ -136,7 +136,7 @@ Her istekte `X-API-Key` başlığı gerekir. Hata yanıtı: `{ "error": "..." }`
 |---|---|---|
 | `image` | zorunlu | PNG, JPG ya da WebP; en çok 20 MB |
 | `classLevel` | | `8`, `9`, `10`, `TYT`, `AYT`, `TYT/AYT`. `draw_on_image=true` iken zorunlu |
-| `draw_on_image` | `false` | `true`: çizimli ve sesli çözüm |
+| `draw_on_image` | `false` | `true`: çizimli ve sesli çözüm. Metin modu şu an kapalı olduğundan `true` gönderin |
 | `async` | `false` | `true`: hemen `202` döner, çözüm arkada sürer |
 | `stream` | `true` | `false`: bitince tek JSON (en çok 180 sn) |
 | `text`, `detailLevel` | `""`, `3` | Ek yönerge; ayrıntı 1-5 |
@@ -177,7 +177,7 @@ Her istekte `X-API-Key` başlığı gerekir. Hata yanıtı: `{ "error": "..." }`
 
 ### Hata kodları
 
-`400` hatalı alan · `401` anahtar ya da jeton geçersiz · `402` bakiye bitti · `403` anahtar ya da kullanıcı kapalı · `404` bulunamadı · `409` `external_id` kayıtlı · `429` sınır doldu · `500` çözüm tamamlanamadı · `502` çözüm sunucusuna ulaşılamadı
+`400` hatalı alan · `401` anahtar ya da jeton geçersiz · `402` bakiye bitti · `403` anahtar ya da kullanıcı kapalı · `404` bulunamadı · `409` `external_id` kayıtlı · `429` sınır doldu · `500` çözüm tamamlanamadı · `502` çözüm sunucusuna ulaşılamadı ya da istenen mod kapalı
 
 ## 1.x'ten geçiş
 
