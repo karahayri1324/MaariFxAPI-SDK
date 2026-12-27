@@ -75,11 +75,20 @@ class UsagePeriod(_Model):
     cost_usd: float = 0.0
 
 
+class QuestionQuota(_Model):
+    """Anahtarın toplam soru hakkı. limit None ise sınırsızdır."""
+
+    limit: Optional[int] = None
+    used: int = 0
+    remaining: Optional[int] = None
+
+
 class UsageStats(_Model):
     today: UsagePeriod = UsagePeriod()
     this_month: UsagePeriod = UsagePeriod()
     limits: Dict[str, Any] = {}
-    #: Yalnız istek bazlı anahtarlarda.
+    questions: QuestionQuota = QuestionQuota()
+    #: Yalnız soru hakkı tanımlanmamış istek bazlı anahtarlarda.
     balance_usd: Optional[float] = None
 
 

@@ -27,7 +27,7 @@ class Sahte(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/v1/solve/"):
             return self.yanit(200, {"requestId": "r1", "status": "completed", "drawn": True, "view_url": "https://x/v", "inline_url": "https://x/i"})
-        self.yanit(200, {"today": {"requests": 2}, "limits": {"daily": 100}, "balance_usd": 1.5})
+        self.yanit(200, {"today": {"requests": 2}, "limits": {"daily": 100}, "questions": {"limit": 500, "used": 12, "remaining": 488}, "balance_usd": 1.5})
 
     def do_DELETE(self):
         SON.append(self.path)
@@ -86,6 +86,7 @@ class Testler(unittest.TestCase):
     def test_durum_ve_kullanim(self):
         self.assertTrue(self.c.get_solve("r1").drawn)
         self.assertEqual(self.c.get_usage().balance_usd, 1.5)
+        self.assertEqual(self.c.get_usage().questions.remaining, 488)
 
     def test_async(self):
         async def kos():

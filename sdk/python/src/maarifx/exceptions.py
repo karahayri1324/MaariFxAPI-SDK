@@ -29,7 +29,7 @@ class AuthenticationError(MaarifXError):
 
 
 class InsufficientBalanceError(MaarifXError):
-    """402: istek bazlı anahtarın bakiyesi bitti."""
+    """402: anahtarın soru hakkı ya da bakiyesi bitti."""
 
     def __init__(self, message: str = "Yetersiz bakiye") -> None:
         super().__init__(message, 402)

@@ -120,7 +120,7 @@ for olay in client.solve_stream("soru.png", class_level="TYT"):   # ilerlemeyi i
 | | `mfx_req_...` | `mfx_auth_...` |
 |---|---|---|
 | Kime göre | Tek uygulama | Çok öğrencili platform |
-| Ücret | Token başına bakiyeden düşer | Bakiye yok |
+| Hak | Toplam soru hakkı ya da bakiye | Toplam soru hakkı ya da sınırsız |
 | Sınır | Günlük ve aylık | Ayrıca öğrenci başına günlük |
 | Ek başlık | | `X-Sub-User-Token: usr_...` |
 
@@ -170,14 +170,14 @@ Her istekte `X-API-Key` başlığı gerekir. Hata yanıtı: `{ "error": "..." }`
 |---|---|
 | `GET /v1/solve/:requestId` | Durum ve sonuç: `processing`, `completed`, `failed`. Metin sonucu 1 saat saklanır |
 | `GET /v1/view/:requestId` | İzleme adresini yeniler. Adresler 1 saat geçerlidir |
-| `GET /v1/usage` | Bugün, bu ay, sınırlar; `mfx_req_` anahtarda `balance_usd` |
+| `GET /v1/usage` | Bugün, bu ay, sınırlar; `questions: { limit, used, remaining }` (`limit: null` sınırsız). Çözülemeyen soru haktan düşmez |
 | `POST /v1/users/register` | `{ external_id, display_name?, email? }` → `201 { sub_user_id, token, daily_limit }` |
 | `POST /v1/users/verify` | `{ token }` → `{ valid, external_id, display_name }` |
 | `GET /v1/users`, `DELETE /v1/users/:externalId` | Listeler; kapatır (silmez) |
 
 ### Hata kodları
 
-`400` hatalı alan · `401` anahtar ya da jeton geçersiz · `402` bakiye bitti · `403` anahtar ya da kullanıcı kapalı · `404` bulunamadı · `409` `external_id` kayıtlı · `429` sınır doldu · `500` çözüm tamamlanamadı · `502` çözüm sunucusuna ulaşılamadı ya da istenen mod kapalı
+`400` hatalı alan · `401` anahtar ya da jeton geçersiz · `402` soru hakkı ya da bakiye bitti · `403` anahtar ya da kullanıcı kapalı · `404` bulunamadı · `409` `external_id` kayıtlı · `429` sınır doldu · `500` çözüm tamamlanamadı · `502` çözüm sunucusuna ulaşılamadı ya da istenen mod kapalı
 
 ## 1.x'ten geçiş
 
