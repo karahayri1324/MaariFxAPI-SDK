@@ -2,6 +2,9 @@
 
 Soru fotoğrafını gönderin; MaarifX soruyu çözer, çözümü fotoğrafın üstünde adım adım çizer ve sesli anlatır.
 
+<p align="center"><img src="docs/2027.svg" alt="2018-2026 arasındaki yıllar çarpanlarına ayrılıp çiziliyor, 2027 asal olduğu için daire içine alınıyor" width="720"></p>
+<p align="center"><sub>2027, 2017'den beri ilk asal yıl. Mutlu yıllar.</sub></p>
+
 **Adres:** `https://api2.ogretimsayfam.com` · **Anahtar:** MaarifX yönetim panelinden alınır
 
 | Klasör | Ne işe yarar |
